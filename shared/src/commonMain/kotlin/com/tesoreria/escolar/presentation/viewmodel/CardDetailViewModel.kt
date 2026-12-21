@@ -195,6 +195,19 @@ class CardDetailViewModel(
         }
     }
 
+    fun deleteCard(cardId: String, onDeleted: () -> Unit) {
+        viewModelScope.launch {
+            treasuryRepository.deleteCard(cardId)
+                .onSuccess {
+                    _uiState.update { it.copy(message = "Tarjeta eliminada.") }
+                    onDeleted()
+                }
+                .onFailure { err ->
+                    _uiState.update { it.copy(errorMessage = err.message ?: "No se pudo eliminar la tarjeta.") }
+                }
+        }
+    }
+
     fun clearMessages() {
         _uiState.update { it.copy(message = null, errorMessage = null) }
     }

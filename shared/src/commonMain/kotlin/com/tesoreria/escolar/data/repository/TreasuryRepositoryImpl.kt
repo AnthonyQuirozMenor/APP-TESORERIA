@@ -164,6 +164,14 @@ class TreasuryRepositoryImpl(
         }
     }
 
+    override suspend fun deleteCard(cardId: String): Result<Unit> = withContext(Dispatchers.Default) {
+        runCatching {
+            val now = Clock.System.now().toEpochMilliseconds()
+            queries.softDeleteCard(deleted_at_ms = now, updated_at_ms = now, id = cardId)
+            triggerAutoSync()
+        }
+    }
+
     override suspend fun addOrAssignParentToCard(
         cardId: String,
         existingParentId: String?,

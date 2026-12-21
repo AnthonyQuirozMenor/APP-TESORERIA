@@ -118,6 +118,11 @@ UPDATE fund_cards
 SET is_archived = 1, updated_at_ms = ?, sync_status = 'PENDING'
 WHERE id = ?;
 
+softDeleteCard:
+UPDATE fund_cards
+SET deleted_at_ms = ?, updated_at_ms = ?, sync_status = 'PENDING'
+WHERE id = ?;
+
 selectPendingCards:
 SELECT * FROM fund_cards WHERE sync_status = 'PENDING';
 

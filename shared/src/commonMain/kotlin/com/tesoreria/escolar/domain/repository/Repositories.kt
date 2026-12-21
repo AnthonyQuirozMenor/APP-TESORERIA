@@ -32,6 +32,7 @@ interface TreasuryRepository {
     ): Result<FundCard>
 
     suspend fun archiveCard(cardId: String): Result<Unit>
+    suspend fun deleteCard(cardId: String): Result<Unit>
 
     suspend fun addOrAssignParentToCard(
         cardId: String,

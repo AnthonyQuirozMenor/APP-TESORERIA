@@ -1,6 +1,9 @@
 (() => {
   const STORAGE_KEY = "tesoreria_escolar_db_v1";
   const SESSION_KEY = "tesoreria_escolar_session_v1";
+  const PIN_KEY = "tesoreria_escolar_pin_v1";
+  const PIN_UNLOCK_KEY = "tesoreria_pin_unlocked_v1";
+  const PIN_AWAY_MS = 3 * 60 * 1000; // Auto-lock after 3 minutes away
   const MONTHS_ES = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
   const FREQ_META = {
     DAILY: { label: "Diario", singular: "día", plural: "días" },
@@ -248,6 +251,13 @@
     supabaseClient.auth.onAuthStateChange((event, session) => {
       if (session && session.user) {
         const showBanner = event === "SIGNED_IN";
+        if (event === "SIGNED_IN" && pendingPinResetFromOAuth) {
+          pendingPinResetFromOAuth = false;
+          clearStoredPin();
+          pinUi.activeMode = null;
+          renderPinOverlay();
+          showToast("Identidad verificada con Google. Tu PIN fue restablecido.");
+        }
         setTimeout(() => {
           applyGoogleSession(session, !showBanner);
         }, 0);
@@ -260,7 +270,15 @@
 
     // Auto-sync when returning to tab, focusing window, reconnecting, or periodically
     document.addEventListener("visibilitychange", () => {
-      if (document.visibilityState === "visible") autoSyncIfOnline();
+      if (document.visibilityState === "hidden") {
+        pinUi.hiddenAt = Date.now();
+      } else if (document.visibilityState === "visible") {
+        if (hasPinConfigured() && pinUi.hiddenAt && Date.now() - pinUi.hiddenAt > PIN_AWAY_MS) {
+          openPinOverlay("UNLOCK");
+        }
+        pinUi.hiddenAt = null;
+        autoSyncIfOnline();
+      }
     });
     window.addEventListener("focus", () => autoSyncIfOnline());
     window.addEventListener("online", () => autoSyncIfOnline());
@@ -475,6 +493,188 @@
       .replace(/"/g, "&quot;");
   }
 
+  // ---------- PIN SECURITY (YAPE STYLE) ----------
+  const pinUi = {
+    activeMode: null, // "UNLOCK" | "SETUP" | "DISABLE"
+    entered: "",
+    firstPin: null,
+    hiddenAt: null
+  };
+
+  function getStoredPin() {
+    try {
+      const raw = localStorage.getItem(PIN_KEY);
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function hasPinConfigured() {
+    const p = getStoredPin();
+    return Boolean(p && p.hash && p.salt);
+  }
+
+  async function hashPin(salt, pin) {
+    const text = `${salt}:tesoreria-pin:${pin}`;
+    if (window.crypto && window.crypto.subtle) {
+      const data = new TextEncoder().encode(text);
+      const buf = await window.crypto.subtle.digest("SHA-256", data);
+      return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, "0")).join("");
+    }
+    let h = 2166136261;
+    for (let i = 0; i < text.length; i++) {
+      h ^= text.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return (h >>> 0).toString(16);
+  }
+
+  async function saveNewPin(pin) {
+    const salt = uuid();
+    const hash = await hashPin(salt, pin);
+    localStorage.setItem(PIN_KEY, JSON.stringify({ salt, hash }));
+    sessionStorage.setItem(PIN_UNLOCK_KEY, "1");
+  }
+
+  async function verifyPin(pin) {
+    const stored = getStoredPin();
+    if (!stored) return false;
+    const hash = await hashPin(stored.salt, pin);
+    return hash === stored.hash;
+  }
+
+  function clearStoredPin() {
+    localStorage.removeItem(PIN_KEY);
+    sessionStorage.removeItem(PIN_UNLOCK_KEY);
+  }
+
+  function renderPinOverlay() {
+    const overlay = document.getElementById("pinOverlay");
+    if (!overlay) return;
+    if (!pinUi.activeMode) {
+      overlay.classList.add("hidden");
+      return;
+    }
+    overlay.classList.remove("hidden");
+
+    const titleEl = document.getElementById("pinTitle");
+    const subEl = document.getElementById("pinSubtitle");
+    const forgotBtn = document.getElementById("btnPinForgotGoogle");
+    const cancelBtn = document.getElementById("btnPinCancel");
+
+    if (pinUi.activeMode === "UNLOCK") {
+      titleEl.textContent = "Tesorería Escolar";
+      subEl.textContent = "Ingresa tu PIN de 4 dígitos";
+      forgotBtn.classList.toggle("hidden", state.session.mode !== "GOOGLE" || !supabaseClient);
+      cancelBtn.classList.add("hidden");
+    } else if (pinUi.activeMode === "SETUP") {
+      titleEl.textContent = pinUi.firstPin ? "Confirma tu PIN" : "Crea tu PIN de 4 dígitos";
+      subEl.textContent = pinUi.firstPin
+        ? "Vuelve a ingresar los mismos 4 dígitos"
+        : "Protege el acceso a tu tesorería (estilo Yape)";
+      forgotBtn.classList.add("hidden");
+      cancelBtn.classList.remove("hidden");
+    } else if (pinUi.activeMode === "DISABLE") {
+      titleEl.textContent = "Desactivar PIN";
+      subEl.textContent = "Ingresa tu PIN actual de 4 dígitos";
+      forgotBtn.classList.add("hidden");
+      cancelBtn.classList.remove("hidden");
+    }
+
+    const dots = document.querySelectorAll("#pinDots .pin-dot");
+    dots.forEach((dot, idx) => dot.classList.toggle("filled", idx < pinUi.entered.length));
+  }
+
+  function showPinError(msg) {
+    const errEl = document.getElementById("pinError");
+    const dotsEl = document.getElementById("pinDots");
+    errEl.textContent = msg;
+    errEl.classList.remove("hidden");
+    dotsEl.classList.remove("shake");
+    void dotsEl.offsetWidth;
+    dotsEl.classList.add("shake");
+  }
+
+  function hidePinError() {
+    const errEl = document.getElementById("pinError");
+    if (errEl) errEl.classList.add("hidden");
+  }
+
+  function openPinOverlay(mode) {
+    pinUi.activeMode = mode;
+    pinUi.entered = "";
+    pinUi.firstPin = null;
+    hidePinError();
+    if (mode === "UNLOCK") sessionStorage.removeItem(PIN_UNLOCK_KEY);
+    renderPinOverlay();
+  }
+
+  async function handlePinDigit(digit) {
+    if (!pinUi.activeMode || pinUi.entered.length >= 4) return;
+    hidePinError();
+    pinUi.entered += String(digit);
+    renderPinOverlay();
+
+    if (pinUi.entered.length < 4) return;
+    const code = pinUi.entered;
+
+    if (pinUi.activeMode === "UNLOCK") {
+      const ok = await verifyPin(code);
+      if (ok) {
+        sessionStorage.setItem(PIN_UNLOCK_KEY, "1");
+        pinUi.activeMode = null;
+        pinUi.entered = "";
+        renderPinOverlay();
+        render();
+      } else {
+        pinUi.entered = "";
+        renderPinOverlay();
+        showPinError("PIN incorrecto. Intenta de nuevo.");
+      }
+    } else if (pinUi.activeMode === "DISABLE") {
+      const ok = await verifyPin(code);
+      if (ok) {
+        clearStoredPin();
+        pinUi.activeMode = null;
+        pinUi.entered = "";
+        renderPinOverlay();
+        showToast("PIN de seguridad desactivado.");
+        render();
+      } else {
+        pinUi.entered = "";
+        renderPinOverlay();
+        showPinError("PIN actual incorrecto.");
+      }
+    } else if (pinUi.activeMode === "SETUP") {
+      if (!pinUi.firstPin) {
+        pinUi.firstPin = code;
+        pinUi.entered = "";
+        renderPinOverlay();
+      } else if (pinUi.firstPin === code) {
+        await saveNewPin(code);
+        pinUi.activeMode = null;
+        pinUi.entered = "";
+        pinUi.firstPin = null;
+        renderPinOverlay();
+        showToast("¡PIN de 4 dígitos activado!");
+        render();
+      } else {
+        pinUi.firstPin = null;
+        pinUi.entered = "";
+        renderPinOverlay();
+        showPinError("Los PIN no coinciden. Vuelve a empezar.");
+      }
+    }
+  }
+
+  function handlePinBackspace() {
+    if (!pinUi.activeMode || pinUi.entered.length === 0) return;
+    pinUi.entered = pinUi.entered.slice(0, -1);
+    hidePinError();
+    renderPinOverlay();
+  }
+
   // ---------- RENDER ----------
   function isInstalledAsApp() {
     return (
@@ -490,6 +690,9 @@
     const footerWrap = document.getElementById("footerDownloadWrap");
     if (topBtn) topBtn.classList.toggle("hidden", hide);
     if (footerWrap) footerWrap.classList.toggle("hidden", hide);
+
+    const lockBtn = document.getElementById("btnLockNow");
+    if (lockBtn) lockBtn.classList.toggle("hidden", !hasPinConfigured());
   }
 
   function updateSessionSubtitle(overrideStatus) {
@@ -772,6 +975,25 @@
   function renderAccount() {
     const el = document.getElementById("accountContent");
     const hasCloud = Boolean(supabaseClient);
+    const pinActive = hasPinConfigured();
+
+    const pinSectionHtml = `
+      <hr />
+      <div>
+        <h3 style="margin-bottom:6px;">🔒 Seguridad · PIN de 4 dígitos</h3>
+        <p class="muted small" style="margin-bottom:12px;">
+          ${pinActive
+            ? "PIN activo ✓. Cada vez que se abra la app se pedirá tu clave de 4 dígitos (estilo Yape) para que nadie modifique pagos ni borre tarjetas."
+            : "Activa un PIN de 4 dígitos estilo Yape para proteger el acceso a tu tesorería."}
+        </p>
+        <div style="display:flex;flex-direction:column;gap:8px;">
+          <button class="btn btn-primary" id="btnPinSetup">${pinActive ? "Cambiar PIN de 4 dígitos" : "Activar PIN de 4 dígitos"}</button>
+          ${pinActive ? `
+            <button class="btn btn-ghost" id="btnPinLockFromAcc">🔒 Bloquear app ahora</button>
+            <button class="btn btn-danger-outline" id="btnPinDisable">Desactivar PIN</button>
+          ` : ""}
+        </div>
+      </div>`;
 
     if (state.session.mode === "GOOGLE") {
       el.innerHTML = `
@@ -781,7 +1003,8 @@
           ${state.session.lastSync ? `<div class="tiny">Última actualización automática: ${new Date(state.session.lastSync).toLocaleString()}</div>` : ""}
         </div>
         <p class="muted small">Todos tus cambios se guardan automáticamente en tiempo real en la nube. Al abrir tu cuenta en otro celular o PC verás todas tus tarjetas al instante.</p>
-        <button class="btn btn-ghost" id="btnAccLogout">Cerrar sesión (volver a Invitado)</button>`;
+        <button class="btn btn-ghost" id="btnAccLogout">Cerrar sesión (volver a Invitado)</button>
+        ${pinSectionHtml}`;
       document.getElementById("btnAccLogout").onclick = async () => {
         if (supabaseClient) await supabaseClient.auth.signOut();
         state.session = { mode: "GUEST", userId: null, email: null, name: null, lastSync: null };
@@ -794,10 +1017,17 @@
         <h3>Modo Invitado (guardado en este dispositivo)</h3>
         <p class="muted small">Todos tus datos ya están guardados localmente. Al vincular con tu cuenta de Google, subiremos automáticamente todo lo que creaste sin perder ningún dato.</p>
         <button class="btn btn-google btn-lg" id="btnAccGoogle"><span class="g-dot">G</span> Vincular con Google ahora</button>
-        ${!hasCloud ? `<p class="tiny muted">El respaldo con Google se activará en automático en cuanto se configure la clave pública de Supabase del proyecto.</p>` : ""}`;
+        ${!hasCloud ? `<p class="tiny muted">El respaldo con Google se activará en automático en cuanto se configure la clave pública de Supabase del proyecto.</p>` : ""}
+        ${pinSectionHtml}`;
 
       document.getElementById("btnAccGoogle").onclick = signInWithGoogle;
     }
+
+    document.getElementById("btnPinSetup").onclick = () => openPinOverlay("SETUP");
+    const lockFromAcc = document.getElementById("btnPinLockFromAcc");
+    if (lockFromAcc) lockFromAcc.onclick = () => openPinOverlay("UNLOCK");
+    const disableBtn = document.getElementById("btnPinDisable");
+    if (disableBtn) disableBtn.onclick = () => openPinOverlay("DISABLE");
   }
 
   // ---------- MODAL FLOWS ----------
@@ -998,7 +1228,47 @@
       }
     };
     document.getElementById("btnOpenDownload").onclick = () => openModal("modalDownload");
+    document.getElementById("btnLockNow").onclick = () => {
+      if (hasPinConfigured()) openPinOverlay("UNLOCK");
+    };
     document.getElementById("linkFooterDownload").onclick = (e) => { e.preventDefault(); openModal("modalDownload"); };
+
+    // PIN Keypad events
+    document.querySelectorAll("[data-pin-digit]").forEach((btn) => {
+      btn.onclick = () => handlePinDigit(btn.dataset.pinDigit);
+    });
+    document.getElementById("btnPinBackspace").onclick = handlePinBackspace;
+    document.getElementById("btnPinCancel").onclick = () => {
+      pinUi.activeMode = null;
+      pinUi.entered = "";
+      pinUi.firstPin = null;
+      renderPinOverlay();
+    };
+    document.getElementById("btnPinForgotGoogle").onclick = async () => {
+      if (!supabaseClient) return;
+      const redirectTo = window.location.origin + window.location.pathname + "?reset_pin=1";
+      const { error } = await supabaseClient.auth.signInWithOAuth({
+        provider: "google",
+        options: { redirectTo }
+      });
+      if (error) showToast("Error al verificar con Google: " + error.message);
+    };
+    document.addEventListener("keydown", (e) => {
+      if (!pinUi.activeMode) return;
+      if (e.key >= "0" && e.key <= "9") {
+        e.preventDefault();
+        handlePinDigit(e.key);
+      } else if (e.key === "Backspace") {
+        e.preventDefault();
+        handlePinBackspace();
+      } else if (e.key === "Escape" && pinUi.activeMode !== "UNLOCK") {
+        e.preventDefault();
+        pinUi.activeMode = null;
+        pinUi.entered = "";
+        pinUi.firstPin = null;
+        renderPinOverlay();
+      }
+    });
     document.getElementById("btnOpenAccount").onclick = () => {
       if (state.session.mode === "UNSET") {
         state.session.mode = "GUEST";
@@ -1044,6 +1314,31 @@
     document.getElementById("btnAddIncome").onclick = () => openTxModal("INCOME");
     document.getElementById("btnTopExportPdf").onclick = () => exportBalancePdf(state.activeCardId);
     document.getElementById("btnBalanceExportPdf").onclick = () => exportBalancePdf(state.activeCardId);
+    document.getElementById("btnDeleteCard").onclick = () => {
+      const snap = getCardSnapshot(state.activeCardId);
+      if (!snap) return;
+      document.getElementById("deleteCardModalTitle").textContent = `¿Eliminar tarjeta "${snap.card.title}"?`;
+      document.getElementById("deleteCardModalText").textContent =
+        `Esta tarjeta tiene ${snap.balance.membersCount} padre(s) y ${formatSoles(snap.balance.cashBalance)} en caja. ` +
+        `Se eliminará de este dispositivo y de todos tus dispositivos sincronizados.`;
+      openModal("modalDeleteCard");
+    };
+    document.getElementById("btnConfirmDeleteCard").onclick = () => {
+      const card = state.db.fund_cards.find((c) => c.id === state.activeCardId);
+      if (card) {
+        const now = nowIso();
+        card.deleted_at = now;
+        card.updated_at = now;
+        card._pending = true;
+        saveDb();
+        autoSyncIfOnline();
+        closeModal("modalDeleteCard");
+        state.activeCardId = null;
+        state.view = "dashboard";
+        showToast(`Tarjeta "${card.title}" eliminada.`);
+        render();
+      }
+    };
 
     // Create card form
     ["cardFrequency", "cardPeriods", "cardAmount", "cardMultiplyChildren"].forEach((id) =>
@@ -1287,8 +1582,20 @@
   }
 
   // ---------- INIT ----------
+  const urlParams = new URLSearchParams(window.location.search);
+  const hasOAuthReturn = window.location.hash.includes("access_token") || urlParams.has("code");
+  let pendingPinResetFromOAuth = urlParams.get("reset_pin") === "1" && hasOAuthReturn;
+  if (urlParams.get("reset_pin") === "1") {
+    window.history.replaceState({}, document.title, window.location.pathname + window.location.hash);
+  }
+
   initSupabase();
   bindEvents();
   if (state.session.mode !== "UNSET") state.view = "dashboard";
   render();
+
+  // Lock on startup if PIN is configured and not unlocked in this tab session
+  if (hasPinConfigured() && !pendingPinResetFromOAuth && sessionStorage.getItem(PIN_UNLOCK_KEY) !== "1") {
+    openPinOverlay("UNLOCK");
+  }
 })();

@@ -7,11 +7,11 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Tesorería" />
-  <link rel="manifest" href="./manifest.json" />
-  <link rel="icon" href="./icon.svg" type="image/svg+xml" />
-  <link rel="apple-touch-icon" href="./icon.svg" />
+  <link rel="manifest" href="./manifest.json?v=5" />
+  <link rel="icon" href="./icon.svg?v=5" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="./icon.svg?v=5" />
   <title>Tesorería Escolar — App Online</title>
-  <link rel="stylesheet" href="./styles.css?v=4" />
+  <link rel="stylesheet" href="./styles.css?v=5" />
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.4/dist/jspdf.plugin.autotable.min.js"></script>
@@ -21,7 +21,7 @@
   <header class="topbar">
     <div class="topbar-inner">
       <div class="brand" id="btnHome" role="button" tabindex="0">
-        <img src="./icon.svg" alt="Logo" class="brand-icon" />
+        <img src="./icon.svg?v=5" alt="Logo" class="brand-icon" />
         <div>
           <div class="brand-title">Tesorería Escolar</div>
           <div class="brand-sub" id="sessionSubtitle">Modo Invitado (local)</div>
@@ -31,6 +31,9 @@
       <div class="topbar-actions">
         <button class="btn-top btn-download" id="btnOpenDownload">
           ⬇ Descargar App
+        </button>
+        <button class="btn-top btn-lock hidden" id="btnLockNow" title="Bloquear con PIN">
+          🔒 Bloquear
         </button>
         <button class="btn-top btn-account" id="btnOpenAccount">
           👤 Cuenta
@@ -47,7 +50,7 @@
     <!-- VISTA 0: BIENVENIDA -->
     <section id="viewWelcome" class="view hidden">
       <div class="welcome-card">
-        <img src="./icon.svg" alt="Tesorería Escolar" class="welcome-logo" />
+        <img src="./icon.svg?v=5" alt="Tesorería Escolar" class="welcome-logo" />
         <h1>Tesorería Escolar</h1>
         <p class="muted">
           Crea tarjetas de cobro (Gas, Fichas, Eventos), agrega padres conforme pagan,
@@ -96,7 +99,10 @@
           <h2 id="detailCardTitle">Tarjeta</h2>
           <p class="muted small" id="detailCardMeta"></p>
         </div>
-        <button class="btn btn-primary" id="btnTopExportPdf">📄 Descargar PDF</button>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="btn btn-primary" id="btnTopExportPdf">📄 PDF</button>
+          <button class="btn btn-danger-outline" id="btnDeleteCard">🗑 Eliminar</button>
+        </div>
       </div>
 
       <div class="tabs">
@@ -416,7 +422,60 @@
     </div>
   </div>
 
-  <script src="./supabase-config.js?v=4"></script>
-  <script src="./app.js?v=4"></script>
+  <!-- PANTALLA DE BLOQUEO PIN ESTILO YAPE -->
+  <div id="pinOverlay" class="pin-overlay hidden">
+    <div class="pin-box">
+      <img src="./icon.svg?v=5" alt="Tesorería Escolar" class="pin-logo" />
+      <h2 id="pinTitle">Tesorería Escolar</h2>
+      <p id="pinSubtitle" class="pin-sub">Ingresa tu clave de 4 dígitos</p>
+
+      <div id="pinDots" class="pin-dots">
+        <span class="pin-dot"></span>
+        <span class="pin-dot"></span>
+        <span class="pin-dot"></span>
+        <span class="pin-dot"></span>
+      </div>
+
+      <div id="pinError" class="pin-error hidden">PIN incorrecto. Intenta de nuevo.</div>
+
+      <div class="pin-keypad">
+        <button type="button" class="pin-key" data-pin-digit="1">1</button>
+        <button type="button" class="pin-key" data-pin-digit="2">2</button>
+        <button type="button" class="pin-key" data-pin-digit="3">3</button>
+        <button type="button" class="pin-key" data-pin-digit="4">4</button>
+        <button type="button" class="pin-key" data-pin-digit="5">5</button>
+        <button type="button" class="pin-key" data-pin-digit="6">6</button>
+        <button type="button" class="pin-key" data-pin-digit="7">7</button>
+        <button type="button" class="pin-key" data-pin-digit="8">8</button>
+        <button type="button" class="pin-key" data-pin-digit="9">9</button>
+        <div class="pin-key-spacer"></div>
+        <button type="button" class="pin-key" data-pin-digit="0">0</button>
+        <button type="button" class="pin-key pin-key-del" id="btnPinBackspace" aria-label="Borrar">⌫</button>
+      </div>
+
+      <div class="pin-footer-actions">
+        <button type="button" class="pin-link hidden" id="btnPinForgotGoogle">¿Olvidaste tu PIN? Restablecer con Google</button>
+        <button type="button" class="pin-link hidden" id="btnPinCancel">Cancelar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: CONFIRMAR ELIMINAR TARJETA -->
+  <div id="modalDeleteCard" class="modal-backdrop hidden">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="deleteCardModalTitle">Eliminar tarjeta</h3>
+        <button class="icon-close" data-close="modalDeleteCard">✕</button>
+      </div>
+      <p id="deleteCardModalText" class="muted small" style="margin-bottom:16px;"></p>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-ghost" data-close="modalDeleteCard">Cancelar</button>
+        <button type="button" class="btn btn-danger" id="btnConfirmDeleteCard">Sí, eliminar tarjeta</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="./supabase-config.js?v=5"></script>
+  <script src="./app.js?v=5"></script>
 </body>
 </html>

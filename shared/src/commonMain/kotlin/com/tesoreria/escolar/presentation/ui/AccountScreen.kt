@@ -17,12 +17,14 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudUpload
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -49,6 +51,10 @@ import com.tesoreria.escolar.presentation.viewmodel.AccountUiState
 @Composable
 fun AccountScreen(
     uiState: AccountUiState,
+    hasPin: Boolean,
+    onSetupOrChangePin: () -> Unit,
+    onDisablePin: () -> Unit,
+    onLockApp: () -> Unit,
     onBack: () -> Unit,
     onLinkGoogle: () -> Unit,
     onSyncNow: () -> Unit,
@@ -162,6 +168,47 @@ fun AccountScreen(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = TreasuryColors.Amber
                             )
+                        }
+                    }
+
+                    HorizontalDivider()
+
+                    // Seguridad PIN estilo Yape
+                    Text(
+                        "Seguridad · PIN de 4 dígitos",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = TreasuryColors.Primary
+                    )
+                    Text(
+                        if (hasPin) {
+                            "PIN activo ✓. Se solicitará tu clave de 4 dígitos al abrir la app para evitar cambios o borrados por terceros."
+                        } else {
+                            "Protege tu tesorería con un PIN de 4 dígitos al abrir la app (estilo Yape)."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TreasuryColors.TextSecondary
+                    )
+                    Button(
+                        onClick = onSetupOrChangePin,
+                        modifier = Modifier.fillMaxWidth().height(48.dp)
+                    ) {
+                        Icon(Icons.Default.Lock, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(if (hasPin) "Cambiar PIN de 4 dígitos" else "Activar PIN de 4 dígitos")
+                    }
+                    if (hasPin) {
+                        OutlinedButton(
+                            onClick = onLockApp,
+                            modifier = Modifier.fillMaxWidth().height(46.dp)
+                        ) {
+                            Text("Bloquear app ahora")
+                        }
+                        OutlinedButton(
+                            onClick = onDisablePin,
+                            modifier = Modifier.fillMaxWidth().height(46.dp)
+                        ) {
+                            Text("Desactivar PIN")
                         }
                     }
                 }

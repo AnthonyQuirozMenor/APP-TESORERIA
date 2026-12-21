@@ -5,16 +5,22 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import com.tesoreria.escolar.data.local.PinSecurityManager
 import com.tesoreria.escolar.domain.model.SessionMode
 import com.tesoreria.escolar.presentation.theme.TreasuryTheme
 import com.tesoreria.escolar.presentation.ui.AccountScreen
 import com.tesoreria.escolar.presentation.ui.CardDetailScreen
 import com.tesoreria.escolar.presentation.ui.DashboardScreen
+import com.tesoreria.escolar.presentation.ui.PinLockScreen
+import com.tesoreria.escolar.presentation.ui.PinMode
 import com.tesoreria.escolar.presentation.ui.WelcomeScreen
 import com.tesoreria.escolar.presentation.viewmodel.AccountViewModel
 import com.tesoreria.escolar.presentation.viewmodel.CardDetailViewModel
 import com.tesoreria.escolar.presentation.viewmodel.DashboardViewModel
+import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 
 sealed interface AppRoute {
@@ -26,17 +32,48 @@ sealed interface AppRoute {
 @Composable
 fun TreasuryApp() {
     TreasuryTheme {
+        val pinManager = koinInject<PinSecurityManager>()
         val dashboardViewModel = koinViewModel<DashboardViewModel>()
         val cardDetailViewModel = koinViewModel<CardDetailViewModel>()
         val accountViewModel = koinViewModel<AccountViewModel>()
 
         val dashboardState by dashboardViewModel.uiState.collectAsState()
         val backStack = remember { mutableStateListOf<AppRoute>(AppRoute.Dashboard) }
+        var hasPin by remember { mutableStateOf(pinManager.hasPin()) }
+        var activePinModal by remember { mutableStateOf<PinMode?>(if (pinManager.hasPin()) PinMode.UNLOCK else null) }
 
         fun popBack() {
             if (backStack.size > 1) {
                 backStack.removeAt(backStack.lastIndex)
             }
+        }
+
+        // Full-screen Yape-style PIN overlay
+        activePinModal?.let { pinMode ->
+            PinLockScreen(
+                mode = pinMode,
+                canResetWithGoogle = dashboardState.session.isAuthenticated,
+                onVerifyPin = { pinManager.verifyPin(it) },
+                onPinUnlocked = { activePinModal = null },
+                onPinCreated = { newPin ->
+                    pinManager.savePin(newPin)
+                    hasPin = true
+                    activePinModal = null
+                },
+                onPinDisabled = {
+                    pinManager.clearPin()
+                    hasPin = false
+                    activePinModal = null
+                },
+                onResetWithGoogle = {
+                    pinManager.clearPin()
+                    hasPin = false
+                    activePinModal = null
+                    dashboardViewModel.signInWithGoogle()
+                },
+                onCancel = if (pinMode == PinMode.UNLOCK) null else ({ activePinModal = null })
+            )
+            return@TreasuryTheme
         }
 
         if (dashboardState.session.mode == SessionMode.UNSET) {
@@ -51,6 +88,8 @@ fun TreasuryApp() {
         when (val current = backStack.last()) {
             AppRoute.Dashboard -> DashboardScreen(
                 uiState = dashboardState,
+                hasPin = hasPin,
+                onLockApp = { if (hasPin) activePinModal = PinMode.UNLOCK },
                 onOpenCard = { cardId ->
                     backStack.add(AppRoute.CardDetail(cardId))
                 },
@@ -105,6 +144,11 @@ fun TreasuryApp() {
                         cardDetailViewModel.addTransaction(current.cardId, type, concept, amountCents, date, note, onOk)
                     },
                     onDeleteTransaction = cardDetailViewModel::deleteTransaction,
+                    onDeleteCard = {
+                        cardDetailViewModel.deleteCard(current.cardId) {
+                            popBack()
+                        }
+                    },
                     onExportPdf = cardDetailViewModel::exportPdf,
                     onClearMessages = cardDetailViewModel::clearMessages
                 )
@@ -114,6 +158,10 @@ fun TreasuryApp() {
                 val accountState by accountViewModel.uiState.collectAsState()
                 AccountScreen(
                     uiState = accountState,
+                    hasPin = hasPin,
+                    onSetupOrChangePin = { activePinModal = PinMode.SETUP },
+                    onDisablePin = { activePinModal = PinMode.DISABLE },
+                    onLockApp = { if (hasPin) activePinModal = PinMode.UNLOCK },
                     onBack = ::popBack,
                     onLinkGoogle = accountViewModel::signInOrLinkWithGoogle,
                     onSyncNow = accountViewModel::syncNow,

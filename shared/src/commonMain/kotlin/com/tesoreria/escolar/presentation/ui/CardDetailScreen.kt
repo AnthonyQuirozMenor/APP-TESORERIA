@@ -104,12 +104,14 @@ fun CardDetailScreen(
     onDeletePayment: (paymentId: String) -> Unit,
     onAddTransaction: (type: TransactionType, concept: String, amountCents: Long, date: LocalDate, note: String?, onOk: () -> Unit) -> Unit,
     onDeleteTransaction: (txId: String) -> Unit,
+    onDeleteCard: () -> Unit,
     onExportPdf: () -> Unit,
     onClearMessages: () -> Unit
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
     var selectedTab by remember { mutableStateOf(0) }
     var showAddParentDialog by remember { mutableStateOf(false) }
+    var showDeleteCardDialog by remember { mutableStateOf(false) }
     var paymentTargetLedger by remember { mutableStateOf<MemberLedger?>(null) }
     var editTargetLedger by remember { mutableStateOf<MemberLedger?>(null) }
     var newTransactionType by remember { mutableStateOf<TransactionType?>(null) }
@@ -151,6 +153,11 @@ fun CardDetailScreen(
                             CircularProgressIndicator(modifier = Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
                         } else {
                             Icon(Icons.Default.PictureAsPdf, contentDescription = "Exportar PDF")
+                        }
+                    }
+                    if (snapshot != null) {
+                        IconButton(onClick = { showDeleteCardDialog = true }) {
+                            Icon(Icons.Default.Delete, contentDescription = "Eliminar tarjeta")
                         }
                     }
                 },
@@ -278,6 +285,33 @@ fun CardDetailScreen(
                 onAddTransaction(type, concept, amountCents, date, note) {
                     newTransactionType = null
                 }
+            }
+        )
+    }
+
+    if (showDeleteCardDialog && snapshot != null) {
+        AlertDialog(
+            onDismissRequest = { showDeleteCardDialog = false },
+            title = { Text("¿Eliminar tarjeta \"${snapshot.card.title}\"?", fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    "Esta tarjeta tiene ${snapshot.balance.membersCount} padre(s) y ${MoneyFormatter.formatSoles(snapshot.balance.cashBalanceCents)} en caja. " +
+                        "Se eliminará de este dispositivo y de la nube."
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showDeleteCardDialog = false
+                        onDeleteCard()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = TreasuryColors.Danger)
+                ) {
+                    Text("Sí, eliminar")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteCardDialog = false }) { Text("Cancelar") }
             }
         )
     }

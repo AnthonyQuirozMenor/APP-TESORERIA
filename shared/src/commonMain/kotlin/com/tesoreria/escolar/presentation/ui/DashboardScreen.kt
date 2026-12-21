@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudOff
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -75,6 +76,8 @@ import kotlinx.datetime.toLocalDateTime
 @Composable
 fun DashboardScreen(
     uiState: DashboardUiState,
+    hasPin: Boolean,
+    onLockApp: () -> Unit,
     onOpenCard: (String) -> Unit,
     onOpenAccount: () -> Unit,
     onSyncNow: () -> Unit,
@@ -126,6 +129,11 @@ fun DashboardScreen(
                     actionIconContentColor = Color.White
                 ),
                 actions = {
+                    if (hasPin) {
+                        IconButton(onClick = onLockApp) {
+                            Icon(Icons.Default.Lock, contentDescription = "Bloquear app")
+                        }
+                    }
                     IconButton(onClick = onOpenAccount) {
                         Icon(
                             imageVector = if (uiState.session.isAuthenticated) Icons.Default.CloudDone else Icons.Default.AccountCircle,

@@ -2,6 +2,7 @@ package com.tesoreria.escolar.di
 
 import com.russhwolf.settings.Settings
 import com.tesoreria.escolar.data.local.DatabaseDriverFactory
+import com.tesoreria.escolar.data.local.PinSecurityManager
 import com.tesoreria.escolar.data.local.SessionStorage
 import com.tesoreria.escolar.data.remote.SupabaseClientProvider
 import com.tesoreria.escolar.data.repository.AuthRepositoryImpl
@@ -26,6 +27,7 @@ import org.koin.dsl.module
 val sharedModule = module {
     single { Settings() }
     single { SessionStorage(get()) }
+    single { PinSecurityManager(get()) }
     single { TreasuryDatabase(get<DatabaseDriverFactory>().createDriver()) }
     single { SupabaseClientProvider.createHolder() }
 

@@ -1,6 +1,39 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
-  <rect width="128" height="128" rx="28" fill="#1e3a8a"/>
-  <rect x="26" y="38" width="76" height="52" rx="10" fill="#ffffff"/>
-  <rect x="68" y="54" width="38" height="20" rx="10" fill="#059669"/>
-  <circle cx="80" cy="64" r="4.5" fill="#ffffff"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0f2557"/>
+      <stop offset="55%" stop-color="#1e3a8a"/>
+      <stop offset="100%" stop-color="#2563eb"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fbbf24"/>
+      <stop offset="100%" stop-color="#d97706"/>
+    </linearGradient>
+    <linearGradient id="emerald" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#10b981"/>
+      <stop offset="100%" stop-color="#047857"/>
+    </linearGradient>
+  </defs>
+  <!-- Rounded Badge -->
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <!-- Subtle decorative ring -->
+  <circle cx="420" cy="96" r="110" fill="#ffffff" fill-opacity="0.06"/>
+  <circle cx="90" cy="430" r="130" fill="#10b981" fill-opacity="0.09"/>
+
+  <!-- Wallet / Ledger Body -->
+  <rect x="86" y="156" width="320" height="236" rx="38" fill="#ffffff"/>
+  <!-- Top flap accent -->
+  <path d="M124 120 h206 c22 0 40 18 40 40 v10 H96 v-10 c0 -22 12 -40 28 -40 z" fill="#dbeafe"/>
+  <!-- Ledger lines inside -->
+  <rect x="122" y="210" width="124" height="16" rx="8" fill="#cbd5e1"/>
+  <rect x="122" y="246" width="96" height="14" rx="7" fill="#e2e8f0"/>
+  <rect x="122" y="278" width="110" height="14" rx="7" fill="#e2e8f0"/>
+
+  <!-- Emerald Clasp -->
+  <rect x="278" y="232" width="146" height="84" rx="42" fill="url(#emerald)"/>
+  <circle cx="322" cy="274" r="16" fill="#ffffff"/>
+
+  <!-- Gold Coin Badge (S/) -->
+  <circle cx="378" cy="146" r="68" fill="url(#gold)" stroke="#ffffff" stroke-width="10"/>
+  <text x="378" y="167" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-weight="800" font-size="60" fill="#ffffff">S/</text>
 </svg>
