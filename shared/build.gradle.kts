@@ -19,12 +19,14 @@ val localProps = Properties().apply {
 }
 
 val supabaseUrl = localProps.getProperty("SUPABASE_URL")
-    ?: System.getenv("SUPABASE_URL")
+    ?.takeIf { it.isNotBlank() }
+    ?: System.getenv("SUPABASE_URL")?.takeIf { it.isNotBlank() }
     ?: "https://apgybrtubuqolmgkppkh.supabase.co"
 
 val supabaseAnonKey = localProps.getProperty("SUPABASE_ANON_KEY")
-    ?: System.getenv("SUPABASE_ANON_KEY")
-    ?: ""
+    ?.takeIf { it.isNotBlank() }
+    ?: System.getenv("SUPABASE_ANON_KEY")?.takeIf { it.isNotBlank() }
+    ?: "sb_publishable_oPbPiS9C6z13cz4q_UK9jQ_4B1FQW23"
 
 val generateSupabaseConfig by tasks.registering {
     val outputDir = layout.buildDirectory.dir("generated/supabase/commonMain/kotlin")
