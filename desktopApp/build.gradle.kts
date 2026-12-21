@@ -19,6 +19,7 @@ kotlin {
                 implementation(projects.shared)
                 implementation(compose.desktop.currentOs)
                 implementation(libs.kotlinx.coroutines.swing)
+                implementation(libs.koin.core)
             }
         }
     }

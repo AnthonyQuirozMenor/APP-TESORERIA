@@ -63,24 +63,23 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Build Windows MSI installer
+      - name: Build Windows Desktop App
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
-        run: .\gradlew.bat :desktopApp:packageMsi
+        run: .\gradlew.bat :desktopApp:createDistributable
 
-      - name: Prepare Windows MSI asset
+      - name: Zip Windows Desktop App
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force release-assets | Out-Null
-          $msi = Get-ChildItem -Path desktopApp/build/compose/binaries/main/msi -Filter *.msi | Select-Object -First 1
-          Copy-Item $msi.FullName release-assets/TesoreriaEscolar-Windows.msi
+          Compress-Archive -Path desktopApp/build/compose/binaries/main/app/TesoreriaEscolar/* -DestinationPath release-assets/TesoreriaEscolar-Windows.zip -Force
 
-      - name: Upload Windows MSI artifact
+      - name: Upload Windows ZIP artifact
         uses: actions/upload-artifact@v4
         with:
-          name: windows-msi
-          path: release-assets/TesoreriaEscolar-Windows.msi
+          name: windows-zip
+          path: release-assets/TesoreriaEscolar-Windows.zip
 
   publish-release:
     needs: [ build-android, build-windows ]
@@ -92,10 +91,10 @@ jobs:
           name: android-apk
           path: release-assets
 
-      - name: Download Windows MSI
+      - name: Download Windows ZIP
         uses: actions/download-artifact@v4
         with:
-          name: windows-msi
+          name: windows-zip
           path: release-assets
 
       - name: Publish GitHub Release for direct downloads
@@ -106,8 +105,8 @@ jobs:
           body: |
             Descargas directas de **Tesorería Escolar**:
             - **Android**: `TesoreriaEscolar-Android.apk`
-            - **Windows**: `TesoreriaEscolar-Windows.msi`
+            - **Windows**: `TesoreriaEscolar-Windows.zip` (descomprimir y abrir `TesoreriaEscolar.exe`)
           make_latest: true
           files: |
             release-assets/TesoreriaEscolar-Android.apk
-            release-assets/TesoreriaEscolar-Windows.msi
+            release-assets/TesoreriaEscolar-Windows.zip

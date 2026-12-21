@@ -198,29 +198,46 @@
   }
 
   // ---------- SUPABASE AUTH & SYNC ----------
+  async function applyGoogleSession(session, silent = true) {
+    if (!session || !session.user) return;
+    const user = session.user;
+    state.session = {
+      mode: "GOOGLE",
+      userId: user.id,
+      email: user.email,
+      name: user.user_metadata?.full_name || user.user_metadata?.name || user.email,
+      lastSync: state.session.lastSync
+    };
+    saveSession();
+    if (state.view === "welcome") state.view = "dashboard";
+    render();
+    await claimGuestDataAndSync(user.id, silent);
+  }
+
   function initSupabase() {
     const cfg = window.TESORERIA_CONFIG || {};
-    const savedAnonKey = localStorage.getItem("tesoreria_custom_anon_key") || "";
-    const anonKey = (cfg.SUPABASE_ANON_KEY || savedAnonKey || "").trim();
+    const anonKey = (cfg.SUPABASE_ANON_KEY || "").trim();
     if (!cfg.SUPABASE_URL || !anonKey || !window.supabase) {
       supabaseClient = null;
       return;
     }
-    supabaseClient = window.supabase.createClient(cfg.SUPABASE_URL, anonKey);
+    supabaseClient = window.supabase.createClient(cfg.SUPABASE_URL, anonKey, {
+      auth: {
+        persistSession: true,
+        autoRefreshToken: true,
+        detectSessionInUrl: true
+      }
+    });
+
+    supabaseClient.auth.getSession().then(({ data }) => {
+      if (data && data.session) {
+        applyGoogleSession(data.session, true);
+      }
+    });
+
     supabaseClient.auth.onAuthStateChange(async (event, session) => {
       if (session && session.user) {
-        const user = session.user;
-        state.session = {
-          mode: "GOOGLE",
-          userId: user.id,
-          email: user.email,
-          name: user.user_metadata?.full_name || user.user_metadata?.name || user.email,
-          lastSync: state.session.lastSync
-        };
-        saveSession();
-        if (state.view === "welcome") state.view = "dashboard";
-        render();
-        await claimGuestDataAndSync(user.id, true);
+        await applyGoogleSession(session, event !== "SIGNED_IN");
       } else if (event === "SIGNED_OUT") {
         state.session = { mode: "GUEST", userId: null, email: null, name: null, lastSync: null };
         saveSession();
@@ -722,28 +739,9 @@
         <h3>Modo Invitado (guardado en este dispositivo)</h3>
         <p class="muted small">Todos tus datos ya están guardados localmente. Al vincular con tu cuenta de Google, subiremos automáticamente todo lo que creaste sin perder ningún dato.</p>
         <button class="btn btn-google btn-lg" id="btnAccGoogle"><span class="g-dot">G</span> Vincular con Google ahora</button>
-        ${!hasCloud ? `
-          <hr />
-          <div class="tiny muted">
-            <strong>Configuración de administrador (solo 1 vez):</strong> aún falta colocar tu <code>SUPABASE_ANON_KEY</code> en <code>docs/supabase-config.js</code> o puedes pegarla aquí temporalmente para probar Google en este navegador:
-          </div>
-          <div style="display:flex;gap:8px;">
-            <input type="text" id="inputAnonKey" class="input" placeholder="Pega tu Publishable / anon key de Supabase" />
-            <button class="btn btn-primary btn-sm" id="btnSaveAnonKey">Guardar</button>
-          </div>` : ""}`;
+        ${!hasCloud ? `<p class="tiny muted">El respaldo con Google se activará en automático en cuanto se configure la clave pública de Supabase del proyecto.</p>` : ""}`;
 
       document.getElementById("btnAccGoogle").onclick = signInWithGoogle;
-      const saveKeyBtn = document.getElementById("btnSaveAnonKey");
-      if (saveKeyBtn) {
-        saveKeyBtn.onclick = () => {
-          const val = document.getElementById("inputAnonKey").value.trim();
-          if (!val) return;
-          localStorage.setItem("tesoreria_custom_anon_key", val);
-          initSupabase();
-          showToast("Clave pública guardada. ¡Ya puedes vincular con Google!");
-          renderAccount();
-        };
-      }
     }
   }
 
