@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tesorería Escolar — Control de Cuotas y Balances</title>
+  <style>
+    :root {
+      --primary: #1d4ed8;
+      --primary-dark: #1e40af;
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --text: #0f172a;
+      --muted: #475569;
+      --border: #e2e8f0;
+      --accent: #059669;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+    }
+    header {
+      background: linear-gradient(135deg, #1e3a8a, #2563eb);
+      color: #fff;
+      padding: 64px 20px 56px;
+      text-align: center;
+    }
+    header h1 { font-size: 2.3rem; margin-bottom: 12px; }
+    header p {
+      max-width: 640px;
+      margin: 0 auto 24px;
+      font-size: 1.08rem;
+      opacity: 0.92;
+    }
+    .badge {
+      display: inline-block;
+      background: rgba(255,255,255,0.16);
+      padding: 6px 14px;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      margin-bottom: 16px;
+    }
+    .container { max-width: 960px; margin: 0 auto; padding: 40px 20px; }
+    h2 { font-size: 1.5rem; margin-bottom: 20px; text-align: center; }
+    .downloads {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+      gap: 20px;
+      margin-bottom: 48px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 24px;
+      box-shadow: 0 4px 14px rgba(15, 23, 42, 0.05);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    .card h3 { font-size: 1.2rem; margin-bottom: 8px; }
+    .card p { color: var(--muted); font-size: 0.95rem; margin-bottom: 20px; }
+    .btn {
+      display: inline-block;
+      text-align: center;
+      background: var(--primary);
+      color: #fff;
+      text-decoration: none;
+      font-weight: 600;
+      padding: 12px 18px;
+      border-radius: 10px;
+      transition: background 0.2s;
+    }
+    .btn:hover { background: var(--primary-dark); }
+    .btn-ios { background: #111827; }
+    .btn-ios:hover { background: #374151; }
+    .btn-desktop { background: var(--accent); }
+    .btn-desktop:hover { background: #047857; }
+    .features {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 16px;
+      margin-top: 12px;
+    }
+    .feature {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px;
+    }
+    .feature strong { display: block; margin-bottom: 6px; color: var(--primary-dark); }
+    .feature span { color: var(--muted); font-size: 0.92rem; }
+    footer {
+      text-align: center;
+      padding: 28px 20px;
+      border-top: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 0.9rem;
+      margin-top: 40px;
+    }
+    footer a { color: var(--primary); text-decoration: none; margin: 0 10px; }
+    footer a:hover { text-decoration: underline; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="badge">App gratuita para tesoreras de salón y escuela</div>
+    <h1>Tesorería Escolar</h1>
+    <p>
+      Organiza cuotas por tarjetas (Gas, Fichas, Eventos), marca pagos y adelantos automáticamente,
+      controla ingresos y egresos, y genera reportes en PDF listos para presentar en tu balance.
+    </p>
+  </header>
+
+  <main class="container">
+    <h2>Descargar la aplicación</h2>
+    <section class="downloads">
+      <article class="card">
+        <div>
+          <h3>Android</h3>
+          <p>Descarga directa del instalador APK para celulares y tablets Android (Android 7.0 o superior).</p>
+        </div>
+        <a class="btn" href="https://github.com/AnthonyQuirozMenor/APP-TESORERIA/releases/latest" target="_blank" rel="noopener">
+          Descargar para Android (.apk)
+        </a>
+      </article>
+
+      <article class="card">
+        <div>
+          <h3>iOS (iPhone / iPad)</h3>
+          <p>Accede a la compilación disponible para iOS (vía TestFlight / Releases) para dispositivos Apple.</p>
+        </div>
+        <a class="btn btn-ios" href="https://github.com/AnthonyQuirozMenor/APP-TESORERIA/releases/latest" target="_blank" rel="noopener">
+          Descargar para iOS
+        </a>
+      </article>
+
+      <article class="card">
+        <div>
+          <h3>Escritorio (Windows / PC)</h3>
+          <p>Ideal para revisar balances en pantalla grande e imprimir o compartir reportes en PDF.</p>
+        </div>
+        <a class="btn btn-desktop" href="https://github.com/AnthonyQuirozMenor/APP-TESORERIA/releases/latest" target="_blank" rel="noopener">
+          Descargar para Escritorio
+        </a>
+      </article>
+    </section>
+
+    <h2>¿Qué puedes hacer con Tesorería Escolar?</h2>
+    <section class="features">
+      <div class="feature">
+        <strong>Tarjetas por concepto</strong>
+        <span>Crea tarjetas independientes para Gas, Fichas, Aniversario u otros fondos con cuotas diarias, semanales o mensuales.</span>
+      </div>
+      <div class="feature">
+        <strong>Cálculo automático</strong>
+        <span>Multiplica cuotas según la cantidad de hijos y marca automáticamente los periodos cubiertos cuando un padre adelanta pagos.</span>
+      </div>
+      <div class="feature">
+        <strong>Ingresos, egresos y PDF</strong>
+        <span>Registra compras y gastos en la misma tarjeta y descarga el balance completo en PDF con un toque.</span>
+      </div>
+      <div class="feature">
+        <strong>Modo Invitado + Respaldo Google</strong>
+        <span>Empieza sin cuenta y vincula con Google cuando quieras para no perder tus datos si cambias de celular.</span>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <p>&copy; 2026 Tesorería Escolar</p>
+    <p style="margin-top: 8px;">
+      <a href="./privacidad.html">Política de Privacidad</a> ·
+      <a href="https://github.com/AnthonyQuirozMenor/APP-TESORERIA" target="_blank" rel="noopener">Repositorio en GitHub</a>
+    </p>
+  </footer>
+</body>
+</html>

@@ -1,0 +1,265 @@
+CREATE TABLE parents (
+    id TEXT NOT NULL PRIMARY KEY,
+    user_id TEXT,
+    full_name TEXT NOT NULL,
+    phone TEXT,
+    default_children_count INTEGER NOT NULL DEFAULT 1,
+    notes TEXT,
+    created_at_ms INTEGER NOT NULL,
+    updated_at_ms INTEGER NOT NULL,
+    deleted_at_ms INTEGER,
+    sync_status TEXT NOT NULL DEFAULT 'PENDING'
+);
+
+CREATE TABLE fund_cards (
+    id TEXT NOT NULL PRIMARY KEY,
+    user_id TEXT,
+    title TEXT NOT NULL,
+    description TEXT,
+    group_label TEXT,
+    frequency TEXT NOT NULL,
+    total_periods INTEGER NOT NULL,
+    start_date TEXT NOT NULL,
+    unit_amount_cents INTEGER NOT NULL,
+    multiply_by_children INTEGER NOT NULL DEFAULT 1,
+    is_archived INTEGER NOT NULL DEFAULT 0,
+    created_at_ms INTEGER NOT NULL,
+    updated_at_ms INTEGER NOT NULL,
+    deleted_at_ms INTEGER,
+    sync_status TEXT NOT NULL DEFAULT 'PENDING'
+);
+
+CREATE TABLE card_members (
+    id TEXT NOT NULL PRIMARY KEY,
+    user_id TEXT,
+    card_id TEXT NOT NULL REFERENCES fund_cards(id) ON DELETE CASCADE,
+    parent_id TEXT NOT NULL REFERENCES parents(id) ON DELETE CASCADE,
+    children_count INTEGER NOT NULL DEFAULT 1,
+    periods_count INTEGER NOT NULL,
+    period_amount_cents INTEGER NOT NULL,
+    total_expected_cents INTEGER NOT NULL,
+    created_at_ms INTEGER NOT NULL,
+    updated_at_ms INTEGER NOT NULL,
+    deleted_at_ms INTEGER,
+    sync_status TEXT NOT NULL DEFAULT 'PENDING'
+);
+
+CREATE TABLE member_payments (
+    id TEXT NOT NULL PRIMARY KEY,
+    user_id TEXT,
+    card_member_id TEXT NOT NULL REFERENCES card_members(id) ON DELETE CASCADE,
+    amount_cents INTEGER NOT NULL,
+    paid_at_ms INTEGER NOT NULL,
+    payment_method TEXT NOT NULL DEFAULT 'CASH',
+    note TEXT,
+    created_at_ms INTEGER NOT NULL,
+    updated_at_ms INTEGER NOT NULL,
+    deleted_at_ms INTEGER,
+    sync_status TEXT NOT NULL DEFAULT 'PENDING'
+);
+
+CREATE TABLE card_transactions (
+    id TEXT NOT NULL PRIMARY KEY,
+    user_id TEXT,
+    card_id TEXT NOT NULL REFERENCES fund_cards(id) ON DELETE CASCADE,
+    type TEXT NOT NULL,
+    concept TEXT NOT NULL,
+    amount_cents INTEGER NOT NULL,
+    transaction_date TEXT NOT NULL,
+    note TEXT,
+    created_at_ms INTEGER NOT NULL,
+    updated_at_ms INTEGER NOT NULL,
+    deleted_at_ms INTEGER,
+    sync_status TEXT NOT NULL DEFAULT 'PENDING'
+);
+
+-- Queries: Parents
+selectActiveParents:
+SELECT * FROM parents
+WHERE deleted_at_ms IS NULL
+ORDER BY full_name COLLATE NOCASE ASC;
+
+selectParentById:
+SELECT * FROM parents WHERE id = ?;
+
+insertOrReplaceParent:
+INSERT OR REPLACE INTO parents(
+    id, user_id, full_name, phone, default_children_count, notes,
+    created_at_ms, updated_at_ms, deleted_at_ms, sync_status
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+selectPendingParents:
+SELECT * FROM parents WHERE sync_status = 'PENDING';
+
+markParentSynced:
+UPDATE parents SET sync_status = 'SYNCED' WHERE id = ?;
+
+claimGuestParents:
+UPDATE parents SET user_id = ?, sync_status = 'PENDING' WHERE user_id IS NULL;
+
+-- Queries: Fund Cards
+selectActiveCards:
+SELECT * FROM fund_cards
+WHERE deleted_at_ms IS NULL AND is_archived = 0
+ORDER BY updated_at_ms DESC;
+
+selectCardById:
+SELECT * FROM fund_cards WHERE id = ? AND deleted_at_ms IS NULL;
+
+insertOrReplaceCard:
+INSERT OR REPLACE INTO fund_cards(
+    id, user_id, title, description, group_label, frequency, total_periods,
+    start_date, unit_amount_cents, multiply_by_children, is_archived,
+    created_at_ms, updated_at_ms, deleted_at_ms, sync_status
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+archiveCardById:
+UPDATE fund_cards
+SET is_archived = 1, updated_at_ms = ?, sync_status = 'PENDING'
+WHERE id = ?;
+
+selectPendingCards:
+SELECT * FROM fund_cards WHERE sync_status = 'PENDING';
+
+markCardSynced:
+UPDATE fund_cards SET sync_status = 'SYNCED' WHERE id = ?;
+
+claimGuestCards:
+UPDATE fund_cards SET user_id = ?, sync_status = 'PENDING' WHERE user_id IS NULL;
+
+-- Queries: Card Members
+selectAllActiveMembersWithParent:
+SELECT
+    cm.id,
+    cm.user_id,
+    cm.card_id,
+    cm.parent_id,
+    p.full_name AS parent_name,
+    p.phone AS parent_phone,
+    cm.children_count,
+    cm.periods_count,
+    cm.period_amount_cents,
+    cm.total_expected_cents,
+    cm.created_at_ms,
+    cm.updated_at_ms
+FROM card_members cm
+INNER JOIN parents p ON p.id = cm.parent_id
+WHERE cm.deleted_at_ms IS NULL AND p.deleted_at_ms IS NULL
+ORDER BY p.full_name COLLATE NOCASE ASC;
+
+selectActiveMembersByCard:
+SELECT
+    cm.id,
+    cm.user_id,
+    cm.card_id,
+    cm.parent_id,
+    p.full_name AS parent_name,
+    p.phone AS parent_phone,
+    cm.children_count,
+    cm.periods_count,
+    cm.period_amount_cents,
+    cm.total_expected_cents,
+    cm.created_at_ms,
+    cm.updated_at_ms
+FROM card_members cm
+INNER JOIN parents p ON p.id = cm.parent_id
+WHERE cm.card_id = ? AND cm.deleted_at_ms IS NULL AND p.deleted_at_ms IS NULL
+ORDER BY p.full_name COLLATE NOCASE ASC;
+
+selectMemberById:
+SELECT * FROM card_members WHERE id = ?;
+
+selectActiveMemberByCardAndParent:
+SELECT * FROM card_members
+WHERE card_id = ? AND parent_id = ? AND deleted_at_ms IS NULL;
+
+insertOrReplaceCardMember:
+INSERT OR REPLACE INTO card_members(
+    id, user_id, card_id, parent_id, children_count, periods_count,
+    period_amount_cents, total_expected_cents,
+    created_at_ms, updated_at_ms, deleted_at_ms, sync_status
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+updateMemberAmounts:
+UPDATE card_members
+SET children_count = ?, periods_count = ?, period_amount_cents = ?, total_expected_cents = ?,
+    updated_at_ms = ?, sync_status = 'PENDING'
+WHERE id = ?;
+
+softDeleteMember:
+UPDATE card_members
+SET deleted_at_ms = ?, updated_at_ms = ?, sync_status = 'PENDING'
+WHERE id = ?;
+
+selectPendingMembers:
+SELECT * FROM card_members WHERE sync_status = 'PENDING';
+
+markMemberSynced:
+UPDATE card_members SET sync_status = 'SYNCED' WHERE id = ?;
+
+claimGuestMembers:
+UPDATE card_members SET user_id = ?, sync_status = 'PENDING' WHERE user_id IS NULL;
+
+-- Queries: Member Payments
+selectAllActivePayments:
+SELECT * FROM member_payments
+WHERE deleted_at_ms IS NULL
+ORDER BY paid_at_ms DESC;
+
+selectActivePaymentsByCard:
+SELECT mp.*
+FROM member_payments mp
+INNER JOIN card_members cm ON cm.id = mp.card_member_id
+WHERE cm.card_id = ? AND mp.deleted_at_ms IS NULL AND cm.deleted_at_ms IS NULL
+ORDER BY mp.paid_at_ms DESC;
+
+insertOrReplacePayment:
+INSERT OR REPLACE INTO member_payments(
+    id, user_id, card_member_id, amount_cents, paid_at_ms,
+    payment_method, note, created_at_ms, updated_at_ms, deleted_at_ms, sync_status
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+softDeletePayment:
+UPDATE member_payments
+SET deleted_at_ms = ?, updated_at_ms = ?, sync_status = 'PENDING'
+WHERE id = ?;
+
+selectPendingPayments:
+SELECT * FROM member_payments WHERE sync_status = 'PENDING';
+
+markPaymentSynced:
+UPDATE member_payments SET sync_status = 'SYNCED' WHERE id = ?;
+
+claimGuestPayments:
+UPDATE member_payments SET user_id = ?, sync_status = 'PENDING' WHERE user_id IS NULL;
+
+-- Queries: Card Transactions
+selectAllActiveTransactions:
+SELECT * FROM card_transactions
+WHERE deleted_at_ms IS NULL
+ORDER BY transaction_date DESC, created_at_ms DESC;
+
+selectActiveTransactionsByCard:
+SELECT * FROM card_transactions
+WHERE card_id = ? AND deleted_at_ms IS NULL
+ORDER BY transaction_date DESC, created_at_ms DESC;
+
+insertOrReplaceTransaction:
+INSERT OR REPLACE INTO card_transactions(
+    id, user_id, card_id, type, concept, amount_cents,
+    transaction_date, note, created_at_ms, updated_at_ms, deleted_at_ms, sync_status
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+softDeleteTransaction:
+UPDATE card_transactions
+SET deleted_at_ms = ?, updated_at_ms = ?, sync_status = 'PENDING'
+WHERE id = ?;
+
+selectPendingTransactions:
+SELECT * FROM card_transactions WHERE sync_status = 'PENDING';
+
+markTransactionSynced:
+UPDATE card_transactions SET sync_status = 'SYNCED' WHERE id = ?;
+
+claimGuestTransactions:
+UPDATE card_transactions SET user_id = ?, sync_status = 'PENDING' WHERE user_id IS NULL;
