@@ -108,3 +108,13 @@ CREATE POLICY "Owner full access on member_payments" ON public.member_payments F
 DROP POLICY IF EXISTS "Owner full access on card_transactions" ON public.card_transactions;
 CREATE POLICY "Owner full access on card_transactions" ON public.card_transactions FOR ALL
     USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
+
+-- Permisos de tabla requeridos para usuarios autenticados (filtrados por RLS)
+GRANT USAGE ON SCHEMA public TO authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE
+    public.parents,
+    public.fund_cards,
+    public.card_members,
+    public.member_payments,
+    public.card_transactions
+TO authenticated;
