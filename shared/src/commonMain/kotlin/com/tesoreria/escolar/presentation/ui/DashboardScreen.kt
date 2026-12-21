@@ -111,7 +111,7 @@ fun DashboardScreen(
                         Text("Tesorería Escolar", fontWeight = FontWeight.Bold)
                         Text(
                             text = if (uiState.session.isAuthenticated) {
-                                uiState.session.email ?: "Cuenta Google"
+                                "${uiState.session.email ?: "Cuenta Google"} · Respaldo automático ✓"
                             } else {
                                 "Modo Invitado (local)"
                             },
@@ -126,19 +126,6 @@ fun DashboardScreen(
                     actionIconContentColor = Color.White
                 ),
                 actions = {
-                    if (uiState.session.isAuthenticated) {
-                        IconButton(onClick = onSyncNow, enabled = !uiState.isSyncing) {
-                            if (uiState.isSyncing) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(20.dp),
-                                    color = Color.White,
-                                    strokeWidth = 2.dp
-                                )
-                            } else {
-                                Icon(Icons.Default.Sync, contentDescription = "Sincronizar")
-                            }
-                        }
-                    }
                     IconButton(onClick = onOpenAccount) {
                         Icon(
                             imageVector = if (uiState.session.isAuthenticated) Icons.Default.CloudDone else Icons.Default.AccountCircle,

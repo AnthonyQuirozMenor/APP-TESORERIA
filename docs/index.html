@@ -11,7 +11,7 @@
   <link rel="icon" href="./icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="./icon.svg" />
   <title>Tesorería Escolar — App Online</title>
-  <link rel="stylesheet" href="./styles.css?v=3" />
+  <link rel="stylesheet" href="./styles.css?v=4" />
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.4/dist/jspdf.plugin.autotable.min.js"></script>
@@ -31,9 +31,6 @@
       <div class="topbar-actions">
         <button class="btn-top btn-download" id="btnOpenDownload">
           ⬇ Descargar App
-        </button>
-        <button class="btn-top btn-sync hidden" id="btnSyncNow" title="Sincronizar con la nube">
-          ↻ Sincronizar
         </button>
         <button class="btn-top btn-account" id="btnOpenAccount">
           👤 Cuenta
@@ -177,8 +174,7 @@
 
   <footer class="footer">
     <span>Tesorería Escolar &copy; 2026</span> ·
-    <a href="./privacidad.html">Política de Privacidad</a> ·
-    <a href="#" id="linkFooterDownload">Descargar App</a>
+    <a href="./privacidad.html">Política de Privacidad</a><span id="footerDownloadWrap"> · <a href="#" id="linkFooterDownload">Descargar App</a></span>
   </footer>
 
   <!-- MODAL: DESCARGAR APP -->
@@ -420,7 +416,7 @@
     </div>
   </div>
 
-  <script src="./supabase-config.js?v=3"></script>
-  <script src="./app.js?v=3"></script>
+  <script src="./supabase-config.js?v=4"></script>
+  <script src="./app.js?v=4"></script>
 </body>
 </html>

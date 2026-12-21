@@ -119,26 +119,10 @@ fun AccountScreen(
                         }
 
                         Text(
-                            "Tus tarjetas, padres, pagos y egresos están respaldados de forma privada en tu cuenta. Si cambias de celular o abres la app en tu PC con este mismo Gmail, todo aparecerá automáticamente.",
+                            "Todos tus cambios se guardan automáticamente en la nube de forma privada. Si cambias de celular o abres la app en tu PC con este mismo Gmail, todo aparecerá al instante.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = TreasuryColors.TextSecondary
                         )
-
-                        Button(
-                            onClick = onSyncNow,
-                            enabled = !uiState.isSyncing,
-                            modifier = Modifier.fillMaxWidth().height(50.dp)
-                        ) {
-                            if (uiState.isSyncing) {
-                                CircularProgressIndicator(modifier = Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
-                                Spacer(Modifier.width(8.dp))
-                                Text("Sincronizando...")
-                            } else {
-                                Icon(Icons.Default.Sync, contentDescription = null)
-                                Spacer(Modifier.width(8.dp))
-                                Text("Sincronizar ahora")
-                            }
-                        }
 
                         OutlinedButton(
                             onClick = onSignOut,

@@ -41,7 +41,11 @@ class DashboardViewModel(
     init {
         viewModelScope.launch {
             authRepository.observeSession().collect { session ->
+                val wasAuthenticated = _uiState.value.session.isAuthenticated
                 _uiState.update { it.copy(session = session) }
+                if (session.isAuthenticated && !wasAuthenticated) {
+                    syncWithGoogleUseCase()
+                }
             }
         }
         viewModelScope.launch {

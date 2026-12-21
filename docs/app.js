@@ -258,11 +258,15 @@
       }
     });
 
-    // Pull latest changes when returning to tab or reconnecting
+    // Auto-sync when returning to tab, focusing window, reconnecting, or periodically
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "visible") autoSyncIfOnline();
     });
+    window.addEventListener("focus", () => autoSyncIfOnline());
     window.addEventListener("online", () => autoSyncIfOnline());
+    setInterval(() => {
+      if (document.visibilityState === "visible") autoSyncIfOnline();
+    }, 15000);
   }
 
   async function signInWithGoogle() {
@@ -287,8 +291,7 @@
       return;
     }
     isSyncing = true;
-    const syncBtn = document.getElementById("btnSyncNow");
-    if (syncBtn) syncBtn.textContent = "↻ Sincronizando...";
+    updateSessionSubtitle("Guardando en la nube...");
 
     try {
       const tables = ["parents", "fund_cards", "card_members", "member_payments", "card_transactions"];
@@ -351,7 +354,7 @@
       showToast("Error al sincronizar: " + (err.message || err));
     } finally {
       isSyncing = false;
-      if (syncBtn) syncBtn.textContent = "↻ Sincronizar";
+      updateSessionSubtitle();
       if (syncQueued) {
         syncQueued = false;
         setTimeout(() => claimGuestDataAndSync(userId, true), 300);
@@ -473,16 +476,36 @@
   }
 
   // ---------- RENDER ----------
-  function render() {
+  function isInstalledAsApp() {
+    return (
+      window.matchMedia("(display-mode: standalone)").matches ||
+      window.matchMedia("(display-mode: minimal-ui)").matches ||
+      window.navigator.standalone === true
+    );
+  }
+
+  function updateDownloadVisibility() {
+    const hide = isInstalledAsApp();
+    const topBtn = document.getElementById("btnOpenDownload");
+    const footerWrap = document.getElementById("footerDownloadWrap");
+    if (topBtn) topBtn.classList.toggle("hidden", hide);
+    if (footerWrap) footerWrap.classList.toggle("hidden", hide);
+  }
+
+  function updateSessionSubtitle(overrideStatus) {
     const sub = document.getElementById("sessionSubtitle");
-    const syncBtn = document.getElementById("btnSyncNow");
+    if (!sub) return;
     if (state.session.mode === "GOOGLE") {
-      sub.textContent = state.session.email || "Cuenta Google";
-      syncBtn.classList.remove("hidden");
+      const suffix = overrideStatus || "Respaldo automático ✓";
+      sub.textContent = `${state.session.email || "Cuenta Google"} · ${suffix}`;
     } else {
       sub.textContent = "Modo Invitado (local)";
-      syncBtn.classList.add("hidden");
     }
+  }
+
+  function render() {
+    updateSessionSubtitle();
+    updateDownloadVisibility();
 
     ["viewWelcome", "viewDashboard", "viewCardDetail", "viewAccount"].forEach((id) =>
       document.getElementById(id).classList.add("hidden")
@@ -753,14 +776,12 @@
     if (state.session.mode === "GOOGLE") {
       el.innerHTML = `
         <div class="preview-box preview-green">
-          <strong>✓ Cuenta Google conectada</strong>
+          <strong>✓ Cuenta Google conectada (respaldo automático activo)</strong>
           <div>${esc(state.session.name)} (${esc(state.session.email)})</div>
-          ${state.session.lastSync ? `<div class="tiny">Última sincronización: ${new Date(state.session.lastSync).toLocaleString()}</div>` : ""}
+          ${state.session.lastSync ? `<div class="tiny">Última actualización automática: ${new Date(state.session.lastSync).toLocaleString()}</div>` : ""}
         </div>
-        <p class="muted small">Tus datos están sincronizados de forma privada. Al entrar con este mismo Gmail desde tu celular Android o tu PC, verás todas tus tarjetas intactas.</p>
-        <button class="btn btn-primary" id="btnAccSync">↻ Sincronizar ahora</button>
+        <p class="muted small">Todos tus cambios se guardan automáticamente en tiempo real en la nube. Al abrir tu cuenta en otro celular o PC verás todas tus tarjetas al instante.</p>
         <button class="btn btn-ghost" id="btnAccLogout">Cerrar sesión (volver a Invitado)</button>`;
-      document.getElementById("btnAccSync").onclick = () => claimGuestDataAndSync(state.session.userId, false);
       document.getElementById("btnAccLogout").onclick = async () => {
         if (supabaseClient) await supabaseClient.auth.signOut();
         state.session = { mode: "GUEST", userId: null, email: null, name: null, lastSync: null };
@@ -986,7 +1007,6 @@
       state.view = "account";
       render();
     };
-    document.getElementById("btnSyncNow").onclick = () => claimGuestDataAndSync(state.session.userId, false);
 
     document.getElementById("btnStartGuest").onclick = () => {
       state.session.mode = "GUEST";
@@ -1248,6 +1268,12 @@
     window.addEventListener("beforeinstallprompt", (e) => {
       e.preventDefault();
       deferredInstallPrompt = e;
+    });
+    window.addEventListener("appinstalled", () => {
+      deferredInstallPrompt = null;
+      closeModal("modalDownload");
+      updateDownloadVisibility();
+      showToast("¡Tesorería Escolar instalada!");
     });
     document.getElementById("btnInstallPwa").onclick = async () => {
       if (deferredInstallPrompt) {
