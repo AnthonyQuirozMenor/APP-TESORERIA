@@ -23,23 +23,36 @@ import com.tesoreria.escolar.domain.model.MemberPayment
 import com.tesoreria.escolar.domain.model.Parent
 import com.tesoreria.escolar.domain.model.PaymentMethod
 import com.tesoreria.escolar.domain.model.TransactionType
+import com.tesoreria.escolar.domain.repository.SyncRepository
 import com.tesoreria.escolar.domain.repository.TreasuryRepository
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.datetime.Clock
 import kotlinx.datetime.LocalDate
 
 class TreasuryRepositoryImpl(
     private val database: TreasuryDatabase,
-    private val sessionStorage: SessionStorage
+    private val sessionStorage: SessionStorage,
+    private val syncRepository: SyncRepository
 ) : TreasuryRepository {
 
     private val queries = database.treasuryDatabaseQueries
+    private val backgroundScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     private fun currentUserId(): String? = sessionStorage.loadSession().userId
+
+    private fun triggerAutoSync() {
+        val userId = currentUserId() ?: return
+        backgroundScope.launch {
+            syncRepository.claimGuestDataAndSync(userId)
+        }
+    }
 
     override fun observeCardSummaries(): Flow<List<CardSummary>> {
         val cardsFlow = queries.selectActiveCards().asFlow().mapToList(Dispatchers.Default)
@@ -126,6 +139,7 @@ class TreasuryRepositoryImpl(
                 deleted_at_ms = null,
                 sync_status = SYNC_PENDING
             )
+            triggerAutoSync()
             FundCard(
                 id = id,
                 title = title,
@@ -146,6 +160,7 @@ class TreasuryRepositoryImpl(
         runCatching {
             val now = Clock.System.now().toEpochMilliseconds()
             queries.archiveCardById(updated_at_ms = now, id = cardId)
+            triggerAutoSync()
         }
     }
 
@@ -214,6 +229,7 @@ class TreasuryRepositoryImpl(
                 sync_status = SYNC_PENDING
             )
 
+            triggerAutoSync()
             CardMember(
                 id = memberId,
                 cardId = cardId,
@@ -253,6 +269,7 @@ class TreasuryRepositoryImpl(
                 updated_at_ms = now,
                 id = memberId
             )
+            triggerAutoSync()
         }
     }
 
@@ -260,6 +277,7 @@ class TreasuryRepositoryImpl(
         runCatching {
             val now = Clock.System.now().toEpochMilliseconds()
             queries.softDeleteMember(deleted_at_ms = now, updated_at_ms = now, id = memberId)
+            triggerAutoSync()
         }
     }
 
@@ -285,6 +303,7 @@ class TreasuryRepositoryImpl(
                 deleted_at_ms = null,
                 sync_status = SYNC_PENDING
             )
+            triggerAutoSync()
             MemberPayment(
                 id = id,
                 cardMemberId = cardMemberId,
@@ -301,6 +320,7 @@ class TreasuryRepositoryImpl(
         runCatching {
             val now = Clock.System.now().toEpochMilliseconds()
             queries.softDeletePayment(deleted_at_ms = now, updated_at_ms = now, id = paymentId)
+            triggerAutoSync()
         }
     }
 
@@ -329,6 +349,7 @@ class TreasuryRepositoryImpl(
                 deleted_at_ms = null,
                 sync_status = SYNC_PENDING
             )
+            triggerAutoSync()
             CardTransaction(
                 id = id,
                 cardId = cardId,
@@ -346,6 +367,7 @@ class TreasuryRepositoryImpl(
         runCatching {
             val now = Clock.System.now().toEpochMilliseconds()
             queries.softDeleteTransaction(deleted_at_ms = now, updated_at_ms = now, id = transactionId)
+            triggerAutoSync()
         }
     }
 

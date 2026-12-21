@@ -29,8 +29,8 @@ val sharedModule = module {
     single { TreasuryDatabase(get<DatabaseDriverFactory>().createDriver()) }
     single { SupabaseClientProvider.createHolder() }
 
-    single<TreasuryRepository> { TreasuryRepositoryImpl(get(), get()) }
     single<SyncRepository> { SyncRepositoryImpl(get(), get(), get()) }
+    single<TreasuryRepository> { TreasuryRepositoryImpl(get(), get(), get()) }
     single<AuthRepository> { AuthRepositoryImpl(get(), get(), get()) }
 
     factory { CreateFundCardUseCase(get()) }

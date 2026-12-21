@@ -198,9 +198,23 @@
   }
 
   // ---------- SUPABASE AUTH & SYNC ----------
+  let isSyncing = false;
+  let syncQueued = false;
+
   async function applyGoogleSession(session, silent = true) {
     if (!session || !session.user) return;
     const user = session.user;
+    const prevUserId = state.session.userId;
+
+    // If switching from a different Google account, keep only guest (user_id == null) rows locally
+    if (prevUserId && prevUserId !== user.id) {
+      const tables = ["parents", "fund_cards", "card_members", "member_payments", "card_transactions"];
+      for (const t of tables) {
+        state.db[t] = state.db[t].filter((r) => !r.user_id);
+      }
+      saveDb();
+    }
+
     state.session = {
       mode: "GOOGLE",
       userId: user.id,
@@ -229,26 +243,31 @@
       }
     });
 
-    supabaseClient.auth.getSession().then(({ data }) => {
-      if (data && data.session) {
-        applyGoogleSession(data.session, true);
-      }
-    });
-
-    supabaseClient.auth.onAuthStateChange(async (event, session) => {
+    // IMPORTANT: Never await Supabase DB calls directly inside onAuthStateChange
+    // (causes an auth lock deadlock in supabase-js v2). Always defer with setTimeout.
+    supabaseClient.auth.onAuthStateChange((event, session) => {
       if (session && session.user) {
-        await applyGoogleSession(session, event !== "SIGNED_IN");
+        const showBanner = event === "SIGNED_IN";
+        setTimeout(() => {
+          applyGoogleSession(session, !showBanner);
+        }, 0);
       } else if (event === "SIGNED_OUT") {
         state.session = { mode: "GUEST", userId: null, email: null, name: null, lastSync: null };
         saveSession();
         render();
       }
     });
+
+    // Pull latest changes when returning to tab or reconnecting
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") autoSyncIfOnline();
+    });
+    window.addEventListener("online", () => autoSyncIfOnline());
   }
 
   async function signInWithGoogle() {
     if (!supabaseClient) {
-      showToast("Falta configurar la clave pública (anon key) de Supabase.");
+      showToast("Falta configurar la clave pública de Supabase.");
       state.view = "account";
       render();
       return;
@@ -263,9 +282,17 @@
 
   async function claimGuestDataAndSync(userId, silent = false) {
     if (!supabaseClient || !userId) return;
+    if (isSyncing) {
+      syncQueued = true;
+      return;
+    }
+    isSyncing = true;
+    const syncBtn = document.getElementById("btnSyncNow");
+    if (syncBtn) syncBtn.textContent = "↻ Sincronizando...";
+
     try {
       const tables = ["parents", "fund_cards", "card_members", "member_payments", "card_transactions"];
-      // Claim guest data (user_id == null)
+      // Claim guest data (user_id == null) and ensure any unsynced row is marked pending
       for (const t of tables) {
         state.db[t].forEach((row) => {
           if (!row.user_id) {
@@ -279,7 +306,7 @@
       // Push pending in FK order
       let pushed = 0;
       for (const t of tables) {
-        const pendingRows = state.db[t].filter((r) => r._pending);
+        const pendingRows = state.db[t].filter((r) => r._pending !== false);
         if (pendingRows.length > 0) {
           const payload = pendingRows.map((r) => {
             const copy = { ...r };
@@ -287,8 +314,8 @@
             copy.user_id = userId;
             return copy;
           });
-          const { error } = await supabaseClient.from(t).upsert(payload);
-          if (error) throw error;
+          const { error } = await supabaseClient.from(t).upsert(payload, { onConflict: "id" });
+          if (error) throw new Error(`${t}: ${error.message}`);
           pendingRows.forEach((r) => { r._pending = false; });
           pushed += pendingRows.length;
         }
@@ -298,7 +325,7 @@
       let pulled = 0;
       for (const t of tables) {
         const { data, error } = await supabaseClient.from(t).select("*");
-        if (error) throw error;
+        if (error) throw new Error(`${t}: ${error.message}`);
         if (Array.isArray(data)) {
           const localMap = new Map(state.db[t].map((r) => [r.id, r]));
           data.forEach((remote) => {
@@ -317,11 +344,18 @@
       saveSession();
       render();
       if (!silent || pushed > 0) {
-        showToast(`Sincronizado con Google (${pushed} enviados, ${pulled} en la nube).`);
+        showToast(`Sincronizado con la nube (${pushed} subidos, ${pulled} registros).`);
       }
     } catch (err) {
-      console.error(err);
-      if (!silent) showToast("Error al sincronizar: " + (err.message || err));
+      console.error("Sync error:", err);
+      showToast("Error al sincronizar: " + (err.message || err));
+    } finally {
+      isSyncing = false;
+      if (syncBtn) syncBtn.textContent = "↻ Sincronizar";
+      if (syncQueued) {
+        syncQueued = false;
+        setTimeout(() => claimGuestDataAndSync(userId, true), 300);
+      }
     }
   }
 
