@@ -1,4 +1,4 @@
-name: Build & Test Tesoreria Escolar
+name: Build & Release Tesoreria Escolar
 
 on:
   push:
@@ -6,8 +6,11 @@ on:
     tags: [ 'v*' ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
-  build:
+  build-android:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -34,20 +37,77 @@ jobs:
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
         run: ./gradlew :androidApp:assembleDebug
 
-      - name: Build Desktop Uber JAR
-        env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
-        run: ./gradlew :desktopApp:packageUberJarForCurrentOS
+      - name: Prepare Android APK asset
+        run: |
+          mkdir -p release-assets
+          cp androidApp/build/outputs/apk/debug/androidApp-debug.apk release-assets/TesoreriaEscolar-Android.apk
 
       - name: Upload Android APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: tesoreria-escolar-android-apk
-          path: androidApp/build/outputs/apk/debug/*.apk
+          name: android-apk
+          path: release-assets/TesoreriaEscolar-Android.apk
 
-      - name: Upload Desktop JAR artifact
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build Windows MSI installer
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: .\gradlew.bat :desktopApp:packageMsi
+
+      - name: Prepare Windows MSI asset
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force release-assets | Out-Null
+          $msi = Get-ChildItem -Path desktopApp/build/compose/binaries/main/msi -Filter *.msi | Select-Object -First 1
+          Copy-Item $msi.FullName release-assets/TesoreriaEscolar-Windows.msi
+
+      - name: Upload Windows MSI artifact
         uses: actions/upload-artifact@v4
         with:
-          name: tesoreria-escolar-desktop-jar
-          path: desktopApp/build/compose/jars/*.jar
+          name: windows-msi
+          path: release-assets/TesoreriaEscolar-Windows.msi
+
+  publish-release:
+    needs: [ build-android, build-windows ]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download Android APK
+        uses: actions/download-artifact@v4
+        with:
+          name: android-apk
+          path: release-assets
+
+      - name: Download Windows MSI
+        uses: actions/download-artifact@v4
+        with:
+          name: windows-msi
+          path: release-assets
+
+      - name: Publish GitHub Release for direct downloads
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.0
+          name: Tesorería Escolar v1.0.0
+          body: |
+            Descargas directas de **Tesorería Escolar**:
+            - **Android**: `TesoreriaEscolar-Android.apk`
+            - **Windows**: `TesoreriaEscolar-Windows.msi`
+          make_latest: true
+          files: |
+            release-assets/TesoreriaEscolar-Android.apk
+            release-assets/TesoreriaEscolar-Windows.msi
