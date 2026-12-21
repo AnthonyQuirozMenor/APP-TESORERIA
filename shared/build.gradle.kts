@@ -26,14 +26,13 @@ val supabaseAnonKey = localProps.getProperty("SUPABASE_ANON_KEY")
     ?: System.getenv("SUPABASE_ANON_KEY")
     ?: ""
 
-val generatedConfigDir = layout.buildDirectory.dir("generated/supabase/commonMain/kotlin")
-
 val generateSupabaseConfig by tasks.registering {
-    outputs.dir(generatedConfigDir)
+    val outputDir = layout.buildDirectory.dir("generated/supabase/commonMain/kotlin")
+    outputs.dir(outputDir)
     inputs.property("supabaseUrl", supabaseUrl)
     inputs.property("supabaseAnonKey", supabaseAnonKey)
     doLast {
-        val outFile = generatedConfigDir.get().file("com/tesoreria/escolar/data/remote/SupabaseBuildConfig.kt").asFile
+        val outFile = outputDir.get().file("com/tesoreria/escolar/data/remote/SupabaseBuildConfig.kt").asFile
         outFile.parentFile.mkdirs()
         val escapedUrl = supabaseUrl.replace("\"", "\\\"")
         val escapedKey = supabaseAnonKey.replace("\"", "\\\"")
@@ -77,7 +76,7 @@ kotlin {
 
     sourceSets {
         val commonMain by getting {
-            kotlin.srcDir(generatedConfigDir)
+            kotlin.srcDir(generateSupabaseConfig)
             dependencies {
                 implementation(compose.runtime)
                 implementation(compose.foundation)
@@ -141,12 +140,6 @@ kotlin {
                 implementation(libs.kotlinx.coroutines.test)
             }
         }
-    }
-}
-
-tasks.configureEach {
-    if (name.startsWith("compileKotlin") || name.contains("Metadata") || name.contains("SourcesJar")) {
-        dependsOn(generateSupabaseConfig)
     }
 }
 
